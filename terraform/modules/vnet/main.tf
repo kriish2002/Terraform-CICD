@@ -9,6 +9,7 @@ resource "azurerm_virtual_network" "vnet" {
 }
 
 resource "azurerm_subnet" "subnet" {
+  #checkov:skip=CKV2_AZURE_31:NSG will be associated separately or in a dedicated module
   for_each = var.subnets
 
   name                 = each.value.name

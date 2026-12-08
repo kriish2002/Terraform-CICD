@@ -1,0 +1,85 @@
+trigger:
+  - master
+  - main
+  - feature/*
+
+parameters:
+  - name: environment
+    displayName: 'Select Environment'
+    type: string
+    default: dev
+    values:
+      - dev
+      - prod  
+
+pool:
+  name: 'Agent-ADO'
+
+variables:
+  - group: terraform-VG  
+
+stages:
+- stage: TerraformInit
+  displayName: 'Terraform - ${{ parameters.environment }}'
+
+  jobs:
+  - job: Init
+    displayName: 'Terraform Init - ${{ parameters.environment }}'
+
+    steps:
+
+    - task: TerraformTask@5
+      inputs:
+        provider: 'azurerm'
+        command: 'init'
+        workingDirectory: '$(System.DefaultWorkingDirectory)/terraform/environments/${{ parameters.environment }}'
+        backendServiceArm: 'ADO-SVC'
+        backendAzureRmOverrideSubscriptionID: $(SUBSCRIPTION_ID)
+        backendAzureRmResourceGroupName: $(RESOURCE_GROUP)
+        backendAzureRmStorageAccountName: $(STORAGE_ACCOUNT)
+        backendAzureRmContainerName: $(CONTAINER_NAME)
+        backendAzureRmKey: '${{ parameters.environment }}.terraform.tfstate'
+
+
+    - task: TerraformTask@5
+      inputs:
+        provider: 'azurerm'
+        command: 'validate'
+        workingDirectory: '$(System.DefaultWorkingDirectory)/terraform/environments/${{ parameters.environment }}'
+
+
+    - task: TerraformTask@5  
+      displayName: 'Terraform Plan'
+      inputs:
+        provider: 'azurerm'
+        command: 'plan'
+        commandOptions: '-out=tfplan'
+        workingDirectory: '$(System.DefaultWorkingDirectory)/terraform/environments/${{ parameters.environment }}'
+        environmentServiceNameAzureRM: 'ADO-SVC'
+        environmentAzureRmOverrideSubscriptionID: $(SUBSCRIPTION_ID)
+        environmentAzureRmUseIdTokenGeneration: true 
+
+    - task: PublishPipelineArtifact@1
+      inputs:
+        targetPath: '$(System.DefaultWorkingDirectory)/terraform/environments/${{ parameters.environment }}/tfplan'
+        artifact: 'terraform-plan'
+        publishLocation: 'pipeline'
+
+
+    - task: DownloadPipelineArtifact@2
+      inputs:
+        buildType: 'current'
+        artifactName: 'terraform-plan'
+        targetPath: '$(Pipeline.Workspace)/terraform-plan'
+
+      
+    - task: TerraformTask@5
+      inputs:
+        provider: 'azurerm'
+        command: 'apply'
+        commandOptions: '"$(Pipeline.Workspace)/terraform-plan/tfplan"'
+        workingDirectory: '$(System.DefaultWorkingDirectory)/terraform/environments/${{ parameters.environment }}'
+        environmentServiceNameAzureRM: 'ADO-SVC'
+        environmentAzureRmOverrideSubscriptionID: $(SUBSCRIPTION_ID)
+        environmentAzureRmUseIdTokenGeneration: true
+
