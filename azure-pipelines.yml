@@ -1,7 +1,20 @@
+
+# ==========================================================
+# STEP 1: CI TRIGGER
+# In branches par code push hone se pipeline automatically run hogi.
+# ==========================================================
+
 trigger:
   - master
   - main
   - feature/*
+
+
+# ==========================================================
+# STEP 2: RUNTIME PARAMETERS
+# Pipeline run karte waqt DEV ya PROD environment select karenge.
+# Automatic CI run mein default DEV select hoga.
+# ==========================================================
 
 parameters:
   - name: environment
@@ -10,17 +23,44 @@ parameters:
     default: dev
     values:
       - dev
-      - prod  
+      - prod
+
+
+# ==========================================================
+# STEP 3: AGENT POOL
+# Pipeline apne Windows Self-hosted Agent par execute hogi.
+# Agent Pool: Agent-ADO
+# ==========================================================
 
 pool:
   name: 'Agent-ADO'
 
+
+# ==========================================================
+# STEP 4: VARIABLE GROUP
+# Azure DevOps Library se configuration values fetch hongi.
+# SUBSCRIPTION_ID, RESOURCE_GROUP, STORAGE_ACCOUNT, CONTAINER_NAME
+# ==========================================================
+
 variables:
-  - group: terraform-VG  
+  - group: terraform-VG
+
+
+# ==========================================================
+# STEP 5: STAGE
+# Selected environment ke according stage name change hoga.
+# Example: Terraform - dev / Terraform - prod
+# ==========================================================
 
 stages:
 - stage: TerraformInit
   displayName: 'Terraform - ${{ parameters.environment }}'
+
+
+  # ========================================================
+  # STEP 6: JOB
+  # Job ke andar saare Terraform aur Artifact tasks execute honge.
+  # ========================================================
 
   jobs:
   - job: Init
@@ -28,58 +68,152 @@ stages:
 
     steps:
 
+
+    # ======================================================
+    # STEP 7: TERRAFORM INIT
+    # Terraform providers aur modules initialize honge.
+    # Azure Blob Storage remote backend configure hoga.
+    # ADO-SVC se Azure authentication hogi.
+    # DEV aur PROD ki state files alag hongi.
+    # ======================================================
+
     - task: TerraformTask@5
+      displayName: 'Terraform Init'
       inputs:
         provider: 'azurerm'
         command: 'init'
+
+        # Selected environment ki Terraform directory
         workingDirectory: '$(System.DefaultWorkingDirectory)/terraform/environments/${{ parameters.environment }}'
+
+        # Azure Service Connection
         backendServiceArm: 'ADO-SVC'
+
+        # Backend details Variable Group se fetch hongi
         backendAzureRmOverrideSubscriptionID: $(SUBSCRIPTION_ID)
         backendAzureRmResourceGroupName: $(RESOURCE_GROUP)
         backendAzureRmStorageAccountName: $(STORAGE_ACCOUNT)
         backendAzureRmContainerName: $(CONTAINER_NAME)
+
+        # Dynamic Terraform state file
+        # DEV  = dev.terraform.tfstate
+        # PROD = prod.terraform.tfstate
         backendAzureRmKey: '${{ parameters.environment }}.terraform.tfstate'
 
 
+    # ======================================================
+    # STEP 8: TERRAFORM VALIDATE
+    # Terraform configuration aur syntax validate hoga.
+    # Is step mein infrastructure create nahi hota.
+    # ======================================================
+
     - task: TerraformTask@5
+      displayName: 'Terraform Validate'
       inputs:
         provider: 'azurerm'
         command: 'validate'
         workingDirectory: '$(System.DefaultWorkingDirectory)/terraform/environments/${{ parameters.environment }}'
 
 
-    - task: TerraformTask@5  
+    # ======================================================
+    # STEP 9: TERRAFORM PLAN
+    # Existing infrastructure aur desired configuration compare hogi.
+    # Kaunse resources create, update ya destroy honge, pata chalega.
+    # Execution plan tfplan file mein save hoga.
+    # ======================================================
+
+    - task: TerraformTask@5
       displayName: 'Terraform Plan'
       inputs:
         provider: 'azurerm'
         command: 'plan'
+
+        # Terraform execution plan file generate karna
         commandOptions: '-out=tfplan'
+
         workingDirectory: '$(System.DefaultWorkingDirectory)/terraform/environments/${{ parameters.environment }}'
+
+        # Azure authentication using Service Connection
         environmentServiceNameAzureRM: 'ADO-SVC'
+
+        # Subscription ID Variable Group se aayegi
         environmentAzureRmOverrideSubscriptionID: $(SUBSCRIPTION_ID)
-        environmentAzureRmUseIdTokenGeneration: true 
+
+        # OIDC token generation for provider authentication
+        environmentAzureRmUseIdTokenGeneration: true
+
+
+    # ======================================================
+    # STEP 10: PUBLISH PIPELINE ARTIFACT
+    # Terraform Plan se generated tfplan file upload hogi.
+    # Azure DevOps mein terraform-plan naam se Artifact store hoga.
+    # ======================================================
 
     - task: PublishPipelineArtifact@1
+      displayName: 'Publish Terraform Plan'
       inputs:
+
+        # Original tfplan file ka location
         targetPath: '$(System.DefaultWorkingDirectory)/terraform/environments/${{ parameters.environment }}/tfplan'
+
+        # Artifact ka naam
         artifact: 'terraform-plan'
+
+        # Azure Pipelines mein Artifact store karna
         publishLocation: 'pipeline'
 
 
+    # ======================================================
+    # STEP 11: DOWNLOAD PIPELINE ARTIFACT
+    # Current pipeline run ka published Artifact download hoga.
+    # Downloaded tfplan agent ke workspace mein store hoga.
+    # ======================================================
+
     - task: DownloadPipelineArtifact@2
+      displayName: 'Download Terraform Plan'
       inputs:
+
+        # Current pipeline run se Artifact download karna
         buildType: 'current'
+
+        # Published Artifact ka naam
         artifactName: 'terraform-plan'
+
+        # Agent par Artifact download location
         targetPath: '$(Pipeline.Workspace)/terraform-plan'
 
-      
+
+    # ======================================================
+    # STEP 12: TERRAFORM APPLY
+    # Downloaded tfplan file execute hogi.
+    # Azure mein planned infrastructure changes deploy honge.
+    # Successful changes remote Terraform state mein update honge.
+    # WARNING: Abhi Apply automatically execute hota hai.
+    # ======================================================
+
     - task: TerraformTask@5
+      displayName: 'Terraform Apply'
       inputs:
         provider: 'azurerm'
         command: 'apply'
+
+        # Downloaded Artifact wali tfplan file use karna
         commandOptions: '"$(Pipeline.Workspace)/terraform-plan/tfplan"'
+
         workingDirectory: '$(System.DefaultWorkingDirectory)/terraform/environments/${{ parameters.environment }}'
+
+        # Azure Service Connection
         environmentServiceNameAzureRM: 'ADO-SVC'
+
+        # Subscription ID Variable Group se fetch karna
         environmentAzureRmOverrideSubscriptionID: $(SUBSCRIPTION_ID)
+
+        # OIDC token generation
         environmentAzureRmUseIdTokenGeneration: true
 
+
+    # ======================================================
+    # PIPELINE COMPLETED
+    # Azure Infrastructure deployed successfully if all tasks pass.
+    # Terraform State updated in Azure Blob Storage.
+    # ======================================================
