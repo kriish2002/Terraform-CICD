@@ -1,44 +1,102 @@
-﻿# Terraform Azure CI/CD Modular Architecture
+# Azure Infrastructure Automation | Terraform CI/CD
 
-This repository contains modularized Terraform code for deploying Azure infrastructure with `for_each` (Map approach), explicit `depends_on` between modules, and an Azure DevOps multi-stage CI/CD pipeline (`azure-pipelines.yml`).
+![Terraform](https://img.shields.io/badge/Terraform-IaC-844FBA?logo=terraform&logoColor=white)
+![Azure](https://img.shields.io/badge/Microsoft_Azure-Cloud-0078D4)
+![Azure DevOps](https://img.shields.io/badge/Azure_DevOps-CI%2FCD-0078D7)
+![Git](https://img.shields.io/badge/Git-Version_Control-F05032?logo=git&logoColor=white)
 
-## 📁 Repository Structure
+## Project overview
+
+A modular Infrastructure as Code project for provisioning Azure resource groups, virtual networks and subnets using Terraform and an Azure DevOps YAML pipeline. Separate DEV and PROD configurations reuse shared modules.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    A[Git repository] --> B[Azure DevOps pipeline]
+    B --> C[Self-hosted agent]
+    C --> D[Terraform environment: DEV or PROD]
+    D --> E[Resource groups]
+    E --> F[Virtual networks]
+    F --> G[Subnets]
+    D --> H[Azure Storage remote state]
+```
+
+## Repository structure
 
 ```text
 Terraform-CICD/
-│
 ├── azure-pipelines.yml
 ├── README.md
-│
 └── terraform/
-    │
     ├── environments/
-    │   └── dev/
-    │       ├── main.tf             # Module caller with depends_on
-    │       ├── providers.tf        # Terraform & azurerm provider config
-    │       ├── variables.tf        # Input variable definitions (maps)
-    │       ├── terraform.tfvars    # Environment-specific values
-    │       └── outputs.tf          # Environment outputs
-    │
+    │   ├── dev/
+    │   └── prod/
     └── modules/
         ├── resource-group/
-        │   ├── main.tf             # azurerm_resource_group with for_each
-        │   ├── variables.tf
-        │   └── outputs.tf
-        │
         └── vnet/
-            ├── main.tf             # azurerm_virtual_network & azurerm_subnet with for_each
-            ├── variables.tf
-            └── outputs.tf
 ```
 
-## 🚀 Key Concepts Used
+## Engineering concepts
 
-1. **`for_each` with Maps**:
-   - Both Resource Groups and Virtual Networks/Subnets use maps, allowing you to add/remove resources easily in `terraform.tfvars` without modifying module code.
-2. **`depends_on`**:
-   - The `vnet` module explicitly depends on `module.resource_group` to guarantee correct provisioning order.
-3. **Azure DevOps CI/CD Pipeline**:
-   - `Validate`: Checks code formatting and syntax.
-   - `Plan`: Runs dry run and creates execution plan.
-   - `Apply`: Applies changes automatically when merged to `main`.
+| Concept | Implementation |
+| --- | --- |
+| Modular IaC | Reusable resource group and networking modules |
+| Dynamic provisioning | Map inputs and Terraform `for_each` |
+| Dependency management | Explicit `depends_on` between resource group and VNet modules |
+| Environment isolation | Separate DEV and PROD configurations and state keys |
+| Remote state | Azure Storage backend configured by pipeline inputs |
+| Authentication | Azure Resource Manager service connection with ID token generation enabled for plan and apply |
+
+## CI/CD workflow
+
+The [pipeline YAML](azure-pipelines.yml) defines the following sequential tasks in a single job:
+
+```mermaid
+flowchart LR
+    A[Init] --> B[Validate]
+    B --> C[Plan]
+    C --> D[Publish plan artifact]
+    D --> E[Download plan artifact]
+    E --> F[Apply saved plan]
+```
+
+- **Init:** Initialize providers, modules and remote backend.
+- **Validate:** Check Terraform configuration validity.
+- **Plan:** Generate a saved execution plan (`tfplan`).
+- **Publish / download:** Transfer the saved plan through pipeline artifacts.
+- **Apply:** Execute the saved plan.
+
+The pipeline defaults to DEV and supports selecting PROD. CI triggers include main, master and feature branches.
+
+> **Deployment safety:** The current YAML does not restrict Apply to the main branch or define a manual approval gate. Configure branch conditions and appropriate approvals before enabling automatic runs against shared or production infrastructure. Saved plans may contain sensitive values; restrict artifact access.
+
+## Getting started
+
+1. Install Terraform and configure authorized Azure access.
+2. Prepare an Azure Storage backend and separate state keys for each environment.
+3. Configure an Azure DevOps self-hosted agent, Terraform task extension, Azure Resource Manager service connection and pipeline variable group.
+4. Review the environment-specific inputs and backend configuration.
+5. Validate and review the plan before approving any deployment.
+
+For local validation without initializing the remote backend:
+
+```bash
+cd terraform/environments/dev
+terraform init -backend=false
+terraform fmt -check -recursive
+terraform validate
+```
+
+For an actual plan, initialize the configured backend and authenticate with Azure first. Review resource costs and permissions before applying.
+
+## Security and operational practices
+
+- Keep credentials, state files and saved plans out of Git.
+- Use least-privilege Azure permissions and protect production deployment access.
+- Review infrastructure changes through pull requests.
+- Keep environment configuration and state separate.
+
+## Author
+
+[Krish — GitHub](https://github.com/kriish2002)
