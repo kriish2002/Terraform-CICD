@@ -1,7 +1,6 @@
-trigger:
-  - master
-  - main
-  - feature/*
+# Cloud plans and applies must be manually queued.
+trigger: none
+pr: none
 
 parameters:
   - name: environment
@@ -11,6 +10,11 @@ parameters:
     values:
       - dev
       - prod  
+
+  - name: applyChanges
+    displayName: 'Apply saved plan (manual opt-in)'
+    type: boolean
+    default: false
 
 pool:
   name: 'Agent-ADO'
@@ -74,6 +78,8 @@ stages:
 
       
     - task: TerraformTask@5
+      displayName: 'Apply saved plan (manual opt-in)'
+      condition: and(succeeded(), eq(variables['Build.Reason'], 'Manual'), eq('${{ parameters.applyChanges }}', 'True'))
       inputs:
         provider: 'azurerm'
         command: 'apply'
