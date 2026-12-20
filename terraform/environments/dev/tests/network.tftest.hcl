@@ -1,0 +1,42 @@
+mock_provider "azurerm" {}
+
+run "network_contract" {
+  command = plan
+
+  variables {
+    resource_groups = {
+      demo = {
+        name     = "rg-test"
+        location = "eastus"
+        tags     = { Environment = "test" }
+      }
+    }
+    vnets = {
+      demo = {
+        name                = "vnet-test"
+        location            = "eastus"
+        resource_group_name = "rg-test"
+        address_space       = ["10.10.0.0/16"]
+        tags                = { Environment = "test" }
+      }
+    }
+    subnets = {
+      demo = {
+        name                = "subnet-test"
+        resource_group_name = "rg-test"
+        vnet_key            = "demo"
+        address_prefixes    = ["10.10.1.0/24"]
+      }
+    }
+  }
+
+  assert {
+    condition     = output.vnets["demo"].tags["Environment"] == "test"
+    error_message = "VNet tags must be propagated."
+  }
+
+  assert {
+    condition     = output.subnets["demo"].virtual_network_name == "vnet-test"
+    error_message = "Subnet must reference the intended VNet."
+  }
+}
