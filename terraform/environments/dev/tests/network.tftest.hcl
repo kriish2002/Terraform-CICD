@@ -31,6 +31,11 @@ run "network_contract" {
   }
 
   assert {
+    condition     = output.resource_groups["demo"].name == "rg-test"
+    error_message = "Resource group name must match the input."
+  }
+
+  assert {
     condition     = output.vnets["demo"].tags["Environment"] == "test"
     error_message = "VNet tags must be propagated."
   }
