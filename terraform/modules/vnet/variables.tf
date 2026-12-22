@@ -30,6 +30,16 @@ variable "subnets" {
 
   validation {
     condition = alltrue([
+      for subnet in values(var.subnets) : try(
+        lower(subnet.resource_group_name) == lower(var.vnets[subnet.vnet_key].resource_group_name),
+        false
+      )
+    ])
+    error_message = "Each subnet must reference an existing VNet key in the same resource group."
+  }
+
+  validation {
+    condition = alltrue([
       for subnet in values(var.subnets) : length(subnet.address_prefixes) > 0 && alltrue([
         for cidr in subnet.address_prefixes : can(cidrhost(cidr, 0))
       ])
