@@ -67,13 +67,13 @@ flowchart LR
 - **Publish / download:** Transfer the saved plan through pipeline artifacts.
 - **Apply:** Execute the saved plan.
 
-The pipeline defaults to DEV and supports selecting PROD. CI triggers include main, master and feature branches.
+The pipeline defaults to DEV and supports selecting PROD. Both push and PR triggers are disabled; queue the Azure pipeline manually. Apply is opt-in through `applyChanges`, which defaults to false.
 
-> **Deployment safety:** The current YAML does not restrict Apply to the main branch or define a manual approval gate. Configure branch conditions and appropriate approvals before enabling automatic runs against shared or production infrastructure. Saved plans may contain sensitive values; restrict artifact access.
+> **Deployment safety:** The YAML requires a manual run and explicit apply opt-in, but does not enforce a main-only branch restriction or an independent approval gate. Configure branch protection and appropriate approvals before applying to shared or production infrastructure. Saved plans may contain sensitive values; restrict artifact access.
 
 ## Getting started
 
-1. Install Terraform and configure authorized Azure access.
+1. Install Terraform 1.9 or newer (cross-variable validation requires 1.9) and configure authorized Azure access.
 2. Prepare an Azure Storage backend and separate state keys for each environment.
 3. Configure an Azure DevOps self-hosted agent, Terraform task extension, Azure Resource Manager service connection and pipeline variable group.
 4. Review the environment-specific inputs and backend configuration.
